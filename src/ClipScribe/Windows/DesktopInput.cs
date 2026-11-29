@@ -41,7 +41,7 @@ internal static class DesktopInput
 
     public static bool Chord(ushort key)
     {
-        if (new[] { 0x10, 0x11, 0x12, 0x5b, 0x5c }.Any(IsDown)) return false;
+        if (ChordKeysAreDown(key)) return false;
         Input[] events = [Input.Key(0x11, false), Input.Key(key, false), Input.Key(key, true), Input.Key(0x11, true)];
         var sent = SendInput((uint)events.Length, events, Marshal.SizeOf<Input>());
         if (sent is > 0 and < 4)
@@ -51,6 +51,9 @@ internal static class DesktopInput
         }
         return sent == events.Length;
     }
+
+    public static bool ChordKeysAreDown(ushort key) =>
+        IsDown(key) || IsDown(0x10) || IsDown(0x11) || IsDown(0x12) || IsDown(0x5b) || IsDown(0x5c);
 
     public static bool IsDown(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;
 
