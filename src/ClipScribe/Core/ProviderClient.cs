@@ -77,7 +77,7 @@ internal sealed partial class ProviderClient : IDisposable
         }
         if (service == Service.OpenRouter)
         {
-            request.Headers.Add("HTTP-Referer", "https://github.com/korolevmaksim/clip-scribe");
+            request.Headers.Add("HTTP-Referer", "https://github.com/korolevmaksim/clip-scribe-win");
             request.Headers.Add("X-OpenRouter-Title", "ClipScribe");
         }
         return request;
