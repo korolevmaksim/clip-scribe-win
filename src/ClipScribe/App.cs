@@ -30,12 +30,19 @@ internal sealed class App : Application
         using var reopen = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\ClipScribe.Windows.Open");
         if (!first) { reopen.Set(); return 0; }
 
+        using var updateClose = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\ClipScribe.Windows.CloseForUpdate");
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Startup += (_, _) => app.Start(args.Contains("--tray", StringComparer.OrdinalIgnoreCase));
         var waiting = ThreadPool.RegisterWaitForSingleObject(reopen, (_, _) =>
             app.Dispatcher.BeginInvoke(() => { if (!app.exiting) app.Open(); }), null, Timeout.Infinite, false);
+        var closingForUpdate = ThreadPool.RegisterWaitForSingleObject(updateClose, (_, _) =>
+            app.Dispatcher.BeginInvoke(app.ExitAsync), null, Timeout.Infinite, true);
         try { return app.Run(); }
-        finally { waiting.Unregister(null); }
+        finally
+        {
+            closingForUpdate.Unregister(null);
+            waiting.Unregister(null);
+        }
     }
 
     private void Start(bool trayOnly)

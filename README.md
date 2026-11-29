@@ -13,7 +13,9 @@ Open `ClipScribe.exe` from the release folder. Keep the other files in the same 
 
 Dictations and Journal entries use SQLite. Settings, recordings and meeting versions live under `%LOCALAPPDATA%\ClipScribe`. API keys are protected by Windows DPAPI under the current user account. Auto-paste checks the original window and available text-field identity. It leaves the result on the clipboard if Windows prevents delivery. Some Windows clipboard formats cannot be safely restored.
 
-To update or reinstall, exit ClipScribe from its tray menu and replace the files in the release folder. Keep `%LOCALAPPDATA%\ClipScribe`. ClipScribe will read the existing settings and API keys when launched under the same Windows account. Reuse the same release folder if launch at login is enabled.
+To update an installed copy, run Setup. If ClipScribe is open, Setup asks whether it can close the app before replacing its files. For a portable copy, exit ClipScribe from its tray menu and replace the files in its release folder. Keep `%LOCALAPPDATA%\ClipScribe`. ClipScribe reads the existing settings and API keys under the same Windows account. Reuse the same release folder if launch at login is enabled.
+
+For an unattended update, pass `/CLOSEAPPLICATIONS` to allow Setup to close a running copy of ClipScribe.
 
 Meeting originals are separate WAV files. The original-audio ZIP contains those files and an audio-only manifest. A meeting can use title and attendee names from a local `.ics` file. It reads individual event instances and does not expand recurrence rules. Playback and audio sources depend on the devices Windows exposes. Live text and processed transcripts are saved separately.
 
@@ -24,6 +26,14 @@ The repository uses the .NET 10 SDK.
 ```powershell
 dotnet build src/ClipScribe/ClipScribe.csproj
 dotnet publish src/ClipScribe/ClipScribe.csproj -c Release -o artifacts/ClipScribe-win-x64
+```
+
+To build the self-contained Windows x64 installer, use Inno Setup 6 and publish to an empty installer staging directory.
+
+```powershell
+$version = '1.0.2'
+dotnet publish src/ClipScribe/ClipScribe.csproj -c Release -r win-x64 --self-contained true -p:Version=$version -o artifacts/installer-publish
+ISCC.exe "/DAppVersion=$version" installer/ClipScribe.iss
 ```
 
 Run the offline checks in the workspace. They use synthetic audio, temporary data and fake provider responses.
