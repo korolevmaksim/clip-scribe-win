@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
@@ -9,30 +10,50 @@ internal sealed record DeliveryResult(bool Pasted, bool ClipboardRestored);
 
 internal static class TextDelivery
 {
+    private const ushort PasteKey = 0x56;
+
     public static async Task<DeliveryResult> DeliverAsync(
         string text, Target target, bool paste, bool keep, bool includeInHistory, CancellationToken ct = default)
     {
-        if (paste && await SameFieldAsync(target, ct))
-        {
-            for (var trial = 0; trial < 25 && new[] { 0x10, 0x11, 0x12, 0x5b, 0x5c }.Any(DesktopInput.IsDown); trial++)
-                await Task.Delay(20, ct);
-        }
-
+        var attemptPaste = paste && await WaitForPasteTargetAsync(target, ct);
         ct.ThrowIfCancellationRequested();
-        var attemptPaste = paste && await SameFieldAsync(target, ct);
         DataObject? previous = null;
         await RetryClipboardAsync(() =>
         {
+            attemptPaste = attemptPaste && target.IsCurrent && !DesktopInput.ChordKeysAreDown(PasteKey);
             if (keep && attemptPaste) previous = Snapshot();
             Copy(text, !attemptPaste || includeInHistory);
         }, ct);
         var sequence = GetClipboardSequenceNumber();
-        if (!attemptPaste || !target.IsCurrent || !DesktopInput.Chord(0x56))
+        if (!attemptPaste || !target.IsCurrent || !DesktopInput.Chord(PasteKey))
             return new DeliveryResult(false, false);
         if (previous is null) return new DeliveryResult(true, false);
 
         await Task.Delay(850, CancellationToken.None);
         return new DeliveryResult(true, RestoreIfCurrent(previous, sequence));
+    }
+
+    private static async Task<bool> WaitForPasteTargetAsync(Target target, CancellationToken ct)
+    {
+        var started = Stopwatch.GetTimestamp();
+        do
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!target.IsCurrent) return false;
+            if (!DesktopInput.ChordKeysAreDown(PasteKey))
+            {
+                if (target.Field is null) return true;
+
+                var focus = await ReadFocusAsync(target.ProcessId, ct, readSelection: false);
+                if (!target.IsCurrent) return false;
+                if (focus is not null && focus.Id != target.Field) return false;
+                if (focus is not null && !DesktopInput.ChordKeysAreDown(PasteKey)) return true;
+            }
+
+            await Task.Delay(25, ct);
+        } while (Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(2));
+
+        return false;
     }
 
     public static async Task<TextSelection> CaptureAsync(Target target, Shortcut shortcut, CancellationToken ct)
@@ -115,7 +136,8 @@ internal static class TextDelivery
                 return new FocusDetails(id, selection);
             }, ct).WaitAsync(TimeSpan.FromMilliseconds(400), ct);
         }
-        catch (Exception error) when (error is COMException or InvalidOperationException or TimeoutException or UnauthorizedAccessException)
+        catch (Exception error) when (error is COMException or ElementNotAvailableException or InvalidOperationException or
+            TimeoutException or UnauthorizedAccessException)
         { return null; }
     }
 
